@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 venv/
 *.log
+mexc_positions.json

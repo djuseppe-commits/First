@@ -46,10 +46,31 @@ class MexcPosition:
     leverage: float
     open_avg_price: float
     position_id: Optional[int] = None
+    open_type: int = 0          # 1 = изолированная, 2 = кросс
+    create_time: Optional[int] = None
+    update_time: Optional[int] = None
 
     @property
     def sign(self) -> int:
         return 1 if self.position_type == POSITION_TYPE_LONG else -1
+
+    @property
+    def side(self) -> str:
+        return "LONG" if self.position_type == POSITION_TYPE_LONG else "SHORT"
+
+    @property
+    def key(self) -> tuple:
+        """Идентификатор позиции.
+
+        MEXC сохраняет positionId при доливе и выдаёт новый после полного
+        закрытия, поэтому по нему отличается «новая позиция» от «долива».
+        Если биржа не вернула id, откатываемся на пару символ+сторона.
+        """
+        return (self.symbol, self.position_type, self.position_id)
+
+    def base_qty(self, contract_size: float) -> float:
+        """Объём позиции в базовом активе (знаковый)."""
+        return self.hold_vol * contract_size * self.sign
 
     @classmethod
     def from_api(cls, raw: Dict[str, Any]) -> "MexcPosition":
@@ -60,6 +81,9 @@ class MexcPosition:
             leverage=float(raw.get("leverage", 0) or 0),
             open_avg_price=float(raw.get("holdAvgPrice", 0) or 0),
             position_id=raw.get("positionId"),
+            open_type=int(raw.get("openType", 0) or 0),
+            create_time=raw.get("createTime"),
+            update_time=raw.get("updateTime"),
         )
 
 

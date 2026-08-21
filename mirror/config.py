@@ -85,6 +85,7 @@ class Settings:
     symbols: Optional[Set[str]] = None            # белый список символов MEXC
     symbol_map: Dict[str, str] = field(default_factory=dict)
 
+    state_file: str = "mexc_positions.json"
     recv_window: int = 5000
     http_timeout: float = 10.0
     log_level: str = "INFO"
@@ -112,23 +113,24 @@ class Settings:
             close_only_unknown=_env_bool("CLOSE_UNKNOWN_POSITIONS", True),
             symbols=_parse_symbols(_env("SYMBOLS")),
             symbol_map=_parse_symbol_map(_env("SYMBOL_MAP")),
+            state_file=_env("STATE_FILE", "mexc_positions.json") or "mexc_positions.json",
             recv_window=int(_env_float("RECV_WINDOW", 5000)),
             http_timeout=_env_float("HTTP_TIMEOUT", 10.0),
             log_level=_env("LOG_LEVEL", "INFO") or "INFO",
         )
         return settings
 
-    def validate(self) -> None:
-        missing = [
-            name
-            for name, value in (
-                ("MEXC_API_KEY", self.mexc_api_key),
-                ("MEXC_API_SECRET", self.mexc_api_secret),
+    def validate(self, require_binance: bool = True) -> None:
+        required = [
+            ("MEXC_API_KEY", self.mexc_api_key),
+            ("MEXC_API_SECRET", self.mexc_api_secret),
+        ]
+        if require_binance:
+            required += [
                 ("BINANCE_API_KEY", self.binance_api_key),
                 ("BINANCE_API_SECRET", self.binance_api_secret),
-            )
-            if not value
-        ]
+            ]
+        missing = [name for name, value in required if not value]
         if missing:
             raise ConfigError("Не заданы переменные окружения: " + ", ".join(missing))
         if self.size_ratio <= 0:

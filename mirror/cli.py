@@ -8,6 +8,11 @@ import sys
 
 from .config import ConfigError, Settings, load_dotenv
 from .engine import MirrorEngine
+from .mexc import MexcFuturesClient
+from .watcher import PositionWatcher
+
+# Команды, которым нужны ключи Binance (остальные только читают MEXC).
+BINANCE_COMMANDS = {"run", "once", "status", "check"}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -17,10 +22,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "command",
-        choices=["run", "once", "status", "check"],
+        choices=["positions", "watch", "run", "once", "status", "check"],
         help=(
-            "run — бесконечная синхронизация; once — один цикл сверки; "
-            "status — снимок позиций; check — проверка ключей и настроек"
+            "positions — открытые позиции MEXC; watch — следить за MEXC и "
+            "печатать события (открытие/долив/сокращение/закрытие); "
+            "run — бесконечная синхронизация с Binance; once — один цикл сверки; "
+            "status — позиции обеих бирж; check — проверка ключей и настроек"
         ),
     )
     parser.add_argument("--env-file", default=".env", help="файл с переменными окружения")
@@ -34,6 +41,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--dry-run", action="store_true", help="принудительный dry-run")
     parser.add_argument("--log-level", help="DEBUG/INFO/WARNING/ERROR")
+    parser.add_argument("--state-file", help="файл снимка позиций MEXC для команды watch")
+    parser.add_argument(
+        "--no-state",
+        action="store_true",
+        help="не сохранять снимок на диск (после рестарта всё будет новым)",
+    )
+    parser.add_argument(
+        "--no-initial",
+        action="store_true",
+        help="не считать событиями позиции, уже открытые на момент старта",
+    )
+    parser.add_argument("--json", action="store_true", help="печатать события в JSON Lines")
     return parser
 
 
@@ -50,7 +69,53 @@ def apply_overrides(settings: Settings, args: argparse.Namespace) -> Settings:
         settings.dry_run = True
     if args.log_level:
         settings.log_level = args.log_level
+    if args.state_file:
+        settings.state_file = args.state_file
+    if args.no_state:
+        settings.state_file = ""
     return settings
+
+
+def make_mexc_client(settings: Settings) -> MexcFuturesClient:
+    return MexcFuturesClient(
+        settings.mexc_api_key,
+        settings.mexc_api_secret,
+        base_url=settings.mexc_base_url,
+        recv_window=settings.recv_window,
+        timeout=settings.http_timeout,
+    )
+
+
+def print_positions(settings: Settings) -> None:
+    client = make_mexc_client(settings)
+    positions = client.get_open_positions()
+    sizes = client.get_contract_sizes()
+    if not positions:
+        print("Открытых позиций на MEXC нет")
+        return
+    header = f"{'СИМВОЛ':<16}{'СТОРОНА':<8}{'КОНТРАКТЫ':>12}{'БАЗОВЫЙ':>14}{'ПЛЕЧО':>7}{'ВХОД':>14}"
+    print(header)
+    print("-" * len(header))
+    for position in positions:
+        size = sizes.get(position.symbol, 0.0)
+        print(
+            f"{position.symbol:<16}{position.side:<8}{position.hold_vol:>12g}"
+            f"{position.base_qty(size):>14g}{position.leverage:>7g}"
+            f"{position.open_avg_price:>14g}"
+        )
+
+
+def watch_positions(settings: Settings, as_json: bool, emit_initial: bool) -> None:
+    watcher = PositionWatcher(
+        make_mexc_client(settings),
+        state_path=settings.state_file,
+        emit_initial=emit_initial,
+    )
+    if as_json:
+        handler = lambda event: print(event.to_json(), flush=True)  # noqa: E731
+    else:
+        handler = lambda event: print(event.describe(), flush=True)  # noqa: E731
+    watcher.run(interval=settings.poll_interval, handler=handler)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -70,10 +135,23 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
-        settings.validate()
+        settings.validate(require_binance=args.command in BINANCE_COMMANDS)
     except ConfigError as exc:
         print(f"Ошибка конфигурации: {exc}", file=sys.stderr)
         return 2
+
+    try:
+        if args.command == "positions":
+            print_positions(settings)
+            return 0
+        if args.command == "watch":
+            watch_positions(settings, args.json, not args.no_initial)
+            return 0
+    except KeyboardInterrupt:
+        return 130
+    except Exception as exc:  # noqa: BLE001 - верхний уровень CLI
+        logging.getLogger("mirror").error("%s", exc)
+        return 1
 
     engine = MirrorEngine(settings)
     try:
