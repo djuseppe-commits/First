@@ -1,0 +1,33 @@
+[Unit]
+Description=MEXC -> Binance position mirror (торговля)
+Documentation=https://github.com/djuseppe-commits/First
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mirror
+Group=mirror
+WorkingDirectory=/opt/mirror
+EnvironmentFile=/opt/mirror/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=STATE_FILE=/var/lib/mirror/mexc_positions.json
+ExecStart=/opt/mirror/.venv/bin/python -m mirror run --env-file /opt/mirror/.env
+Restart=always
+RestartSec=5
+# Не крутить рестарты бесконечно при неверных ключах
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+# Изоляция: сервису нужен только свой каталог состояния
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/mirror
+
+[Install]
+WantedBy=multi-user.target

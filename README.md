@@ -105,6 +105,29 @@ python -m mirror run --live --interval 2 --ratio 0.5 --symbols BTC_USDT,ETH_USDT
 [testnet.binancefuture.com](https://testnet.binancefuture.com)) → боевой счёт с
 небольшим `MAX_ORDER_NOTIONAL`.
 
+## Установка на сервер
+
+Всё делается на самом сервере, ключи никуда не пересылаются:
+
+```bash
+sudo git clone https://github.com/djuseppe-commits/First.git /opt/mirror
+sudo bash /opt/mirror/deploy/install.sh   # venv, системный пользователь, systemd-юниты
+sudo nano /opt/mirror/.env                # ключи (файл уже chmod 600)
+
+sudo -u mirror /opt/mirror/.venv/bin/python -m mirror positions   # проверка доступа
+sudo systemctl enable --now mirror-watch                          # слежение за MEXC
+journalctl -u mirror-watch -f                                     # логи
+```
+
+`deploy/install.sh` идемпотентен: повторный запуск обновляет зависимости и
+юниты. Торговый сервис `mirror-run` включается отдельно и только после обкатки
+в `DRY_RUN` и на testnet. Обновление: `cd /opt/mirror && git pull && sudo
+systemctl restart mirror-watch`.
+
+Ключи лежат в `/opt/mirror/.env` (владелец — системный пользователь `mirror`,
+права `600`), состояние — в `/var/lib/mirror`, единственный каталог, куда
+сервису разрешена запись.
+
 ## Настройки (`.env`)
 
 | Переменная | По умолчанию | Значение |
@@ -164,4 +187,5 @@ mirror/watcher.py  снимок позиций MEXC, диффы, события,
 mirror/sync.py     чистая логика: целевое состояние -> список ордеров
 mirror/engine.py   цикл сверки, синхронизация плеча, dry-run, логи
 mirror/cli.py      команды positions / watch / run / once / status / check
+deploy/            install.sh и systemd-юниты для установки на сервер
 ```
