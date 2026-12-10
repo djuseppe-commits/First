@@ -1,0 +1,3 @@
+token,ticker,type,launch_date,origin_link,narrative,s1_source,s2_velocity,s3_ticker,s4_visual,s5_emotion,s6_clarity,s7_repeat,s8_reaction,s9_competition,s10_risk,total,max_mcap_usd,outcome,notes
+Green Morning,GM,person,,,"CZ пост: картинка на зелёном фоне, просыпается; GM = Good Morning / Green Morning",2,2,2,2,1,2,2,2,2,2,19,,,"оценки поставлены задним числом — для примера; заполнить дату, ссылку, mcap"
+Asian Lives Matter,,event,,,"реакция на событие/волну в соцсетях",1,2,1,1,2,2,1,0,1,1,12,,,"пример; уточнить тикер, дату, mcap"
